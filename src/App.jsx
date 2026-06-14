@@ -18,6 +18,8 @@ export default function App() {
   const [selectedCode, setSelectedCode] = useState(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const playTimer = useRef(null);
+  const miniChartsRef = useRef(new Map());
+  const lastTooltipKeyRef = useRef(null);
 
   const ind = INDICATORS[indicator];
   const year = YEARS[yearIdx];
@@ -43,11 +45,34 @@ export default function App() {
     return () => { if (playTimer.current) clearInterval(playTimer.current); };
   }, [isPlaying]);
 
+  useEffect(() => {
+    return () => {
+      miniChartsRef.current.forEach(chart => {
+        try { chart.dispose(); } catch (e) {}
+      });
+      miniChartsRef.current.clear();
+    };
+  }, []);
+
+  const disposeLastMiniChart = () => {
+    if (lastTooltipKeyRef.current && miniChartsRef.current.has(lastTooltipKeyRef.current)) {
+      try {
+        miniChartsRef.current.get(lastTooltipKeyRef.current).dispose();
+      } catch (e) {}
+      miniChartsRef.current.delete(lastTooltipKeyRef.current);
+    }
+    lastTooltipKeyRef.current = null;
+  };
+
   const renderMiniChart = (cacheKey, countryCode, indicatorKey) => {
+    disposeLastMiniChart();
+    lastTooltipKeyRef.current = cacheKey;
+
+    if (miniChartsRef.current.has(cacheKey)) return;
+
     setTimeout(() => {
       const el = document.getElementById('mini_' + cacheKey);
-      if (el && !el.getAttribute('data-rendered')) {
-        el.setAttribute('data-rendered', '1');
+      if (el) {
         try {
           const years = YEARS.slice(-10);
           const series = getSeries(countryCode, indicatorKey, years);
@@ -73,6 +98,7 @@ export default function App() {
               }
             }]
           });
+          miniChartsRef.current.set(cacheKey, chart);
         } catch (e) {}
       }
     }, 10);
@@ -96,7 +122,7 @@ export default function App() {
         const country = getCountryByGeoName(params.name);
         const countryCode = country ? country.code : null;
         const nameCn = country ? country.nameCn : params.name;
-        const cacheKey = countryCode + '_' + indicator + '_' + Date.now();
+        const cacheKey = countryCode + '_' + indicator + '_' + yearIdx;
         renderMiniChart(cacheKey, countryCode, indicator);
         return `
           <div style="padding:16px 18px;min-width:280px">
